@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NaniteBuilder" inherits="Object" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Builds a [NaniteMesh] cluster LOD DAG from a regular mesh.
+	</brief_description>
+	<description>
+		Offline builder implementing the UE5 Nanite build algorithm (Karis, SIGGRAPH 2021) on top of meshoptimizer: the mesh is split into clusters of at most 128 triangles, groups of adjacent clusters are simplified to 50% with group-boundary vertices locked, and the process repeats until a single root cluster remains. Error values and bounding spheres are propagated monotonically, which makes the runtime LOD cut in [NaniteInstance3D] crack-free by construction.
+		[codeblock]
+		var nm: NaniteMesh = NaniteBuilder.build_from_mesh(source_mesh)
+		ResourceSaver.save(nm, "res://generated/my_mesh.nanite.res")
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

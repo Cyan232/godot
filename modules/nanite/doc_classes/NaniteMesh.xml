@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NaniteMesh" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Baked Nanite-style cluster LOD hierarchy for a single mesh.
+	</brief_description>
+	<description>
+		Stores the cluster LOD DAG produced by [NaniteBuilder]: for every cluster (at every LOD level), up to 128 triangles of vertex data packed into one row of an RGBA32F data texture, plus the monotonic error values and bounding spheres that drive crack-free runtime LOD selection in [NaniteInstance3D].
+		Build once (e.g. in an editor tool script) and save with [method ResourceSaver.save]; the baked resource loads instantly.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

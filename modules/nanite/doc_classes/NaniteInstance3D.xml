@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NaniteInstance3D" inherits="GeometryInstance3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Renders a [NaniteMesh] with continuous, crack-free per-cluster LOD.
+	</brief_description>
+	<description>
+		Every frame in which the camera or the node moved, the cluster list of the assigned [NaniteMesh] is evaluated with the Nanite LOD cut rule: a cluster is drawn if and only if its own projected screen-space error is at most [member pixel_error] pixels while its parent's is larger. Selected clusters are frustum-culled and rendered through an internal MultiMesh whose vertex shader pulls the cluster geometry from the mesh's data texture, so a single mesh renders with mixed LOD levels across its surface and refines exactly where the screen needs it.
+		Set [member debug_mode] to visualize LOD levels or the cluster partition.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>
