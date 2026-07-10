@@ -45,6 +45,20 @@ private:
 	bool frozen = false;
 	int update_interval = 1;
 
+	// Triplanar PBR material (cluster geometry has no UVs).
+	Ref<Texture2D> albedo_texture;
+	Ref<Texture2D> normal_texture;
+	Ref<Texture2D> roughness_texture;
+	Ref<Texture2D> ao_texture;
+	float roughness = 0.85f;
+	float metallic = 0.0f;
+	float uv_scale = 0.25f;
+	float normal_strength = 1.0f;
+	float triplanar_sharpness = 4.0f;
+	float ao_strength = 1.0f;
+
+	void _apply_material_parameters();
+
 	RID multimesh;
 	RID dummy_mesh;
 	Ref<ShaderMaterial> material;
@@ -88,6 +102,27 @@ public:
 	DebugMode get_debug_mode() const { return debug_mode; }
 	void set_frozen(bool p_frozen) { frozen = p_frozen; }
 	bool is_frozen() const { return frozen; }
+
+	void set_albedo_texture(const Ref<Texture2D> &p_tex);
+	Ref<Texture2D> get_albedo_texture() const { return albedo_texture; }
+	void set_normal_texture(const Ref<Texture2D> &p_tex);
+	Ref<Texture2D> get_normal_texture() const { return normal_texture; }
+	void set_roughness_texture(const Ref<Texture2D> &p_tex);
+	Ref<Texture2D> get_roughness_texture() const { return roughness_texture; }
+	void set_ao_texture(const Ref<Texture2D> &p_tex);
+	Ref<Texture2D> get_ao_texture() const { return ao_texture; }
+	void set_roughness(float p_value);
+	float get_roughness() const { return roughness; }
+	void set_metallic(float p_value);
+	float get_metallic() const { return metallic; }
+	void set_uv_scale(float p_value);
+	float get_uv_scale() const { return uv_scale; }
+	void set_normal_strength(float p_value);
+	float get_normal_strength() const { return normal_strength; }
+	void set_triplanar_sharpness(float p_value);
+	float get_triplanar_sharpness() const { return triplanar_sharpness; }
+	void set_ao_strength(float p_value);
+	float get_ao_strength() const { return ao_strength; }
 	void set_update_interval(int p_frames) { update_interval = MAX(p_frames, 1); }
 	int get_update_interval() const { return update_interval; }
 

@@ -19,10 +19,13 @@
 #include <string.h>
 
 static const char *NANITE_CLUSTER_SHADER = R"(
-// Nanite-style cluster rendering via GPU vertex pulling.
+// Nanite-style cluster rendering via GPU vertex pulling, with triplanar PBR.
 // Each MultiMesh instance is one visible cluster; INSTANCE_CUSTOM carries
 // (cluster_row, tri_count, lod_level, 0). Vertices beyond the cluster's
 // triangle count collapse to a degenerate point.
+// Cluster geometry has no UVs, so PBR maps are sampled with world-space
+// triplanar projection (normal maps via the "whiteout" blend), which also
+// stays seam-free across LOD changes.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -32,7 +35,19 @@ uniform float roughness_val : hint_range(0.0, 1.0) = 0.85;
 uniform float metallic_val : hint_range(0.0, 1.0) = 0.0;
 uniform int debug_mode = 0; // 0 shaded, 1 LOD colors, 2 cluster colors
 
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable, hint_normal;
+uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D ao_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform bool use_normal_map = false;
+uniform float uv_scale = 0.25; // texture tiles per world meter
+uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float triplanar_sharpness : hint_range(1.0, 16.0) = 4.0;
+uniform float ao_strength : hint_range(0.0, 1.0) = 1.0;
+
 varying flat vec3 v_debug_color;
+varying vec3 v_world_pos;
+varying vec3 v_world_nrm;
 
 vec3 hash_color(float n) {
 	return 0.55 + 0.45 * cos(6.28318 * (n * vec3(1.0) + vec3(0.0, 0.33, 0.67)));
@@ -59,12 +74,53 @@ void vertex() {
 			v_debug_color = base_color.rgb;
 		}
 	}
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_nrm = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
 void fragment() {
-	ALBEDO = v_debug_color;
-	ROUGHNESS = roughness_val;
-	METALLIC = metallic_val;
+	if (debug_mode != 0) {
+		ALBEDO = v_debug_color;
+		ROUGHNESS = 0.9;
+		METALLIC = 0.0;
+	} else {
+		vec3 wn = normalize(v_world_nrm);
+		vec3 w = pow(abs(wn), vec3(triplanar_sharpness));
+		w /= (w.x + w.y + w.z);
+		vec2 uvx = v_world_pos.zy * uv_scale;
+		vec2 uvy = v_world_pos.xz * uv_scale;
+		vec2 uvz = v_world_pos.xy * uv_scale;
+
+		vec3 albedo = texture(albedo_tex, uvx).rgb * w.x
+				+ texture(albedo_tex, uvy).rgb * w.y
+				+ texture(albedo_tex, uvz).rgb * w.z;
+		float rough = texture(roughness_tex, uvx).r * w.x
+				+ texture(roughness_tex, uvy).r * w.y
+				+ texture(roughness_tex, uvz).r * w.z;
+		float ao = texture(ao_tex, uvx).r * w.x
+				+ texture(ao_tex, uvy).r * w.y
+				+ texture(ao_tex, uvz).r * w.z;
+
+		ALBEDO = albedo * base_color.rgb;
+		ROUGHNESS = rough * roughness_val;
+		METALLIC = metallic_val;
+		AO = mix(1.0, ao, ao_strength);
+
+		if (use_normal_map) {
+			// Ben Golus's "whiteout" triplanar normal blend.
+			vec3 tnx = texture(normal_tex, uvx).xyz * 2.0 - 1.0;
+			vec3 tny = texture(normal_tex, uvy).xyz * 2.0 - 1.0;
+			vec3 tnz = texture(normal_tex, uvz).xyz * 2.0 - 1.0;
+			tnx.xy *= normal_strength;
+			tny.xy *= normal_strength;
+			tnz.xy *= normal_strength;
+			tnx = vec3(tnx.xy + wn.zy, abs(tnx.z) * wn.x);
+			tny = vec3(tny.xy + wn.xz, abs(tny.z) * wn.y);
+			tnz = vec3(tnz.xy + wn.xy, abs(tnz.z) * wn.z);
+			vec3 wnormal = normalize(tnx.zyx * w.x + tny.xzy * w.y + tnz.xyz * w.z);
+			NORMAL = normalize((VIEW_MATRIX * vec4(wnormal, 0.0)).xyz);
+		}
+	}
 }
 )";
 
@@ -179,6 +235,75 @@ void NaniteInstance3D::set_debug_mode(DebugMode p_mode) {
 	}
 }
 
+void NaniteInstance3D::_apply_material_parameters() {
+	if (material.is_null()) {
+		return;
+	}
+	material->set_shader_parameter("base_color", base_color);
+	material->set_shader_parameter("debug_mode", (int)debug_mode);
+	material->set_shader_parameter("albedo_tex", albedo_texture);
+	material->set_shader_parameter("normal_tex", normal_texture);
+	material->set_shader_parameter("roughness_tex", roughness_texture);
+	material->set_shader_parameter("ao_tex", ao_texture);
+	material->set_shader_parameter("use_normal_map", normal_texture.is_valid());
+	material->set_shader_parameter("roughness_val", roughness);
+	material->set_shader_parameter("metallic_val", metallic);
+	material->set_shader_parameter("uv_scale", uv_scale);
+	material->set_shader_parameter("normal_strength", normal_strength);
+	material->set_shader_parameter("triplanar_sharpness", triplanar_sharpness);
+	material->set_shader_parameter("ao_strength", ao_strength);
+}
+
+void NaniteInstance3D::set_albedo_texture(const Ref<Texture2D> &p_tex) {
+	albedo_texture = p_tex;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_normal_texture(const Ref<Texture2D> &p_tex) {
+	normal_texture = p_tex;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_roughness_texture(const Ref<Texture2D> &p_tex) {
+	roughness_texture = p_tex;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_ao_texture(const Ref<Texture2D> &p_tex) {
+	ao_texture = p_tex;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_roughness(float p_value) {
+	roughness = p_value;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_metallic(float p_value) {
+	metallic = p_value;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_uv_scale(float p_value) {
+	uv_scale = MAX(p_value, 0.0001f);
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_normal_strength(float p_value) {
+	normal_strength = p_value;
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_triplanar_sharpness(float p_value) {
+	triplanar_sharpness = CLAMP(p_value, 1.0f, 16.0f);
+	_apply_material_parameters();
+}
+
+void NaniteInstance3D::set_ao_strength(float p_value) {
+	ao_strength = CLAMP(p_value, 0.0f, 1.0f);
+	_apply_material_parameters();
+}
+
 AABB NaniteInstance3D::get_aabb() const {
 	if (nanite_mesh.is_null()) {
 		return AABB();
@@ -229,8 +354,7 @@ void NaniteInstance3D::_rebuild() {
 	rs->multimesh_set_visible_instances(multimesh, 0);
 
 	material->set_shader_parameter("cluster_tex", nanite_mesh->get_data_texture());
-	material->set_shader_parameter("base_color", base_color);
-	material->set_shader_parameter("debug_mode", (int)debug_mode);
+	_apply_material_parameters();
 
 	set_custom_aabb(get_aabb());
 	update_gizmos();
@@ -429,6 +553,26 @@ void NaniteInstance3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_debug_mode"), &NaniteInstance3D::get_debug_mode);
 	ClassDB::bind_method(D_METHOD("set_frozen", "frozen"), &NaniteInstance3D::set_frozen);
 	ClassDB::bind_method(D_METHOD("is_frozen"), &NaniteInstance3D::is_frozen);
+	ClassDB::bind_method(D_METHOD("set_albedo_texture", "texture"), &NaniteInstance3D::set_albedo_texture);
+	ClassDB::bind_method(D_METHOD("get_albedo_texture"), &NaniteInstance3D::get_albedo_texture);
+	ClassDB::bind_method(D_METHOD("set_normal_texture", "texture"), &NaniteInstance3D::set_normal_texture);
+	ClassDB::bind_method(D_METHOD("get_normal_texture"), &NaniteInstance3D::get_normal_texture);
+	ClassDB::bind_method(D_METHOD("set_roughness_texture", "texture"), &NaniteInstance3D::set_roughness_texture);
+	ClassDB::bind_method(D_METHOD("get_roughness_texture"), &NaniteInstance3D::get_roughness_texture);
+	ClassDB::bind_method(D_METHOD("set_ao_texture", "texture"), &NaniteInstance3D::set_ao_texture);
+	ClassDB::bind_method(D_METHOD("get_ao_texture"), &NaniteInstance3D::get_ao_texture);
+	ClassDB::bind_method(D_METHOD("set_roughness", "value"), &NaniteInstance3D::set_roughness);
+	ClassDB::bind_method(D_METHOD("get_roughness"), &NaniteInstance3D::get_roughness);
+	ClassDB::bind_method(D_METHOD("set_metallic", "value"), &NaniteInstance3D::set_metallic);
+	ClassDB::bind_method(D_METHOD("get_metallic"), &NaniteInstance3D::get_metallic);
+	ClassDB::bind_method(D_METHOD("set_uv_scale", "value"), &NaniteInstance3D::set_uv_scale);
+	ClassDB::bind_method(D_METHOD("get_uv_scale"), &NaniteInstance3D::get_uv_scale);
+	ClassDB::bind_method(D_METHOD("set_normal_strength", "value"), &NaniteInstance3D::set_normal_strength);
+	ClassDB::bind_method(D_METHOD("get_normal_strength"), &NaniteInstance3D::get_normal_strength);
+	ClassDB::bind_method(D_METHOD("set_triplanar_sharpness", "value"), &NaniteInstance3D::set_triplanar_sharpness);
+	ClassDB::bind_method(D_METHOD("get_triplanar_sharpness"), &NaniteInstance3D::get_triplanar_sharpness);
+	ClassDB::bind_method(D_METHOD("set_ao_strength", "value"), &NaniteInstance3D::set_ao_strength);
+	ClassDB::bind_method(D_METHOD("get_ao_strength"), &NaniteInstance3D::get_ao_strength);
 	ClassDB::bind_method(D_METHOD("set_update_interval", "frames"), &NaniteInstance3D::set_update_interval);
 	ClassDB::bind_method(D_METHOD("get_update_interval"), &NaniteInstance3D::get_update_interval);
 	ClassDB::bind_method(D_METHOD("get_visible_clusters"), &NaniteInstance3D::get_visible_clusters);
@@ -444,6 +588,18 @@ void NaniteInstance3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "debug_mode", PROPERTY_HINT_ENUM, "Shaded,LOD Levels,Clusters"), "set_debug_mode", "get_debug_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "frozen"), "set_frozen", "is_frozen");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "update_interval", PROPERTY_HINT_RANGE, "1,16,1"), "set_update_interval", "get_update_interval");
+
+	ADD_GROUP("Material", "");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "albedo_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), "set_albedo_texture", "get_albedo_texture");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "normal_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), "set_normal_texture", "get_normal_texture");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "roughness_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), "set_roughness_texture", "get_roughness_texture");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "ao_texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), "set_ao_texture", "get_ao_texture");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "roughness", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_roughness", "get_roughness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "metallic", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_metallic", "get_metallic");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "uv_scale", PROPERTY_HINT_RANGE, "0.01,8.0,0.01,or_greater"), "set_uv_scale", "get_uv_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "normal_strength", PROPERTY_HINT_RANGE, "0.0,2.0,0.01"), "set_normal_strength", "get_normal_strength");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "triplanar_sharpness", PROPERTY_HINT_RANGE, "1.0,16.0,0.1"), "set_triplanar_sharpness", "get_triplanar_sharpness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ao_strength", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_ao_strength", "get_ao_strength");
 
 	BIND_ENUM_CONSTANT(DEBUG_MODE_SHADED);
 	BIND_ENUM_CONSTANT(DEBUG_MODE_LOD_LEVELS);
