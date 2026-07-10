@@ -53,6 +53,8 @@ void NaniteMesh::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_level_count"), &NaniteMesh::get_level_count);
 	ClassDB::bind_method(D_METHOD("set_source_aabb", "aabb"), &NaniteMesh::set_source_aabb);
 	ClassDB::bind_method(D_METHOD("get_source_aabb"), &NaniteMesh::get_source_aabb);
+	ClassDB::bind_method(D_METHOD("set_source_mesh_path", "path"), &NaniteMesh::set_source_mesh_path);
+	ClassDB::bind_method(D_METHOD("get_source_mesh_path"), &NaniteMesh::get_source_mesh_path);
 	ClassDB::bind_method(D_METHOD("set_vertex_blob", "blob"), &NaniteMesh::set_vertex_blob);
 	ClassDB::bind_method(D_METHOD("get_vertex_blob"), &NaniteMesh::get_vertex_blob);
 	ClassDB::bind_method(D_METHOD("set_tri_counts", "v"), &NaniteMesh::set_tri_counts);
@@ -78,6 +80,7 @@ void NaniteMesh::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "leaf_tri_count", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_leaf_tri_count", "get_leaf_tri_count");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "level_count", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_level_count", "get_level_count");
 	ADD_PROPERTY(PropertyInfo(Variant::AABB, "source_aabb", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_source_aabb", "get_source_aabb");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "source_mesh_path", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_source_mesh_path", "get_source_mesh_path");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT32_ARRAY, "vertex_blob", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_vertex_blob", "get_vertex_blob");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "tri_counts", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_tri_counts", "get_tri_counts");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "lod_levels", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_lod_levels", "get_lod_levels");

@@ -18,6 +18,7 @@
 
 #include "scene/3d/visual_instance_3d.h"
 #include "scene/resources/material.h"
+#include "scene/resources/mesh.h"
 
 #include "nanite_mesh.h"
 
@@ -37,6 +38,7 @@ private:
 	static const int FLOATS_PER_INSTANCE = 16; // 12 transform + 4 custom data
 
 	Ref<NaniteMesh> nanite_mesh;
+	Ref<Mesh> source_mesh; // authoring convenience: assigning it auto-bakes nanite_mesh
 	float pixel_error = 1.0f;
 	Color base_color = Color(0.8, 0.78, 0.75);
 	DebugMode debug_mode = DEBUG_MODE_SHADED;
@@ -75,6 +77,9 @@ protected:
 public:
 	void set_nanite_mesh(const Ref<NaniteMesh> &p_mesh);
 	Ref<NaniteMesh> get_nanite_mesh() const { return nanite_mesh; }
+	void set_source_mesh(const Ref<Mesh> &p_mesh);
+	Ref<Mesh> get_source_mesh() const { return source_mesh; }
+	void rebake_from_source(bool p_save_resource = true);
 	void set_pixel_error(float p_error);
 	float get_pixel_error() const { return pixel_error; }
 	void set_base_color(const Color &p_color);

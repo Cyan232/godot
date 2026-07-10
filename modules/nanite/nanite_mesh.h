@@ -29,6 +29,7 @@ private:
 	int leaf_tri_count = 0;
 	int level_count = 0;
 	AABB source_aabb;
+	String source_mesh_path; // resource path this hierarchy was baked from
 
 	Vector<float> vertex_blob;
 	Vector<int32_t> tri_counts;
@@ -55,6 +56,8 @@ public:
 	int get_level_count() const { return level_count; }
 	void set_source_aabb(const AABB &p_aabb) { source_aabb = p_aabb; }
 	AABB get_source_aabb() const { return source_aabb; }
+	void set_source_mesh_path(const String &p_path) { source_mesh_path = p_path; }
+	String get_source_mesh_path() const { return source_mesh_path; }
 
 	void set_vertex_blob(const Vector<float> &p_blob);
 	Vector<float> get_vertex_blob() const { return vertex_blob; }

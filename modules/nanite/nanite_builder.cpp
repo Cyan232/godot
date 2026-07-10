@@ -196,7 +196,11 @@ Ref<NaniteMesh> NaniteBuilder::build_from_mesh(const Ref<Mesh> &p_mesh, int p_su
 			w[i] = i;
 		}
 	}
-	return build_from_arrays(positions, indices, p_verbose);
+	Ref<NaniteMesh> out = build_from_arrays(positions, indices, p_verbose);
+	if (out.is_valid()) {
+		out->set_source_mesh_path(p_mesh->get_path());
+	}
+	return out;
 }
 
 Ref<NaniteMesh> NaniteBuilder::build_from_arrays(const PackedVector3Array &p_positions,

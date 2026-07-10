@@ -5,8 +5,13 @@
 #include "nanite_instance_3d.h"
 
 #include "core/config/engine.h"
+#include "core/io/dir_access.h"
+#include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
+#include "core/string/print_string.h"
+
+#include "nanite_builder.h"
 #include "scene/3d/camera_3d.h"
 #include "scene/main/viewport.h"
 #include "servers/rendering/rendering_server.h"
@@ -108,6 +113,51 @@ NaniteInstance3D::~NaniteInstance3D() {
 void NaniteInstance3D::set_nanite_mesh(const Ref<NaniteMesh> &p_mesh) {
 	nanite_mesh = p_mesh;
 	_rebuild();
+}
+
+void NaniteInstance3D::set_source_mesh(const Ref<Mesh> &p_mesh) {
+	source_mesh = p_mesh;
+	if (source_mesh.is_null()) {
+		return;
+	}
+	// Scene load: the stored NaniteMesh was already baked from this source
+	// (nanite_mesh is serialized before source_mesh), so don't rebake.
+	if (nanite_mesh.is_valid() && !nanite_mesh->get_source_mesh_path().is_empty() &&
+			nanite_mesh->get_source_mesh_path() == source_mesh->get_path()) {
+		return;
+	}
+	rebake_from_source(true);
+}
+
+void NaniteInstance3D::rebake_from_source(bool p_save_resource) {
+	ERR_FAIL_COND_MSG(source_mesh.is_null(), "NaniteInstance3D: no source_mesh assigned to bake from.");
+	Ref<NaniteMesh> nm = NaniteBuilder::build_from_mesh(source_mesh, 0, false);
+	ERR_FAIL_COND_MSG(nm.is_null() || nm->get_cluster_count() == 0, "NaniteInstance3D: bake failed.");
+
+	if (p_save_resource && Engine::get_singleton()->is_editor_hint()) {
+		// Save next to the source mesh file, or under res://generated/ for
+		// built-in/embedded meshes, so the scene references a small external
+		// resource instead of embedding the (large) cluster data.
+		String path;
+		const String src_path = source_mesh->get_path();
+		if (src_path.begins_with("res://") && !src_path.contains("::")) {
+			path = src_path.get_basename() + ".nanite.res";
+		} else {
+			if (!DirAccess::dir_exists_absolute("res://generated")) {
+				DirAccess::make_dir_recursive_absolute("res://generated");
+			}
+			path = String("res://generated/") + String(get_name()).to_snake_case() + ".nanite.res";
+		}
+		Error err = ResourceSaver::save(nm, path);
+		if (err == OK) {
+			nm->set_path(path, true);
+			print_line(vformat("[Nanite] baked %s (%d clusters, %d levels, %d tris)",
+					path, nm->get_cluster_count(), nm->get_level_count(), nm->get_leaf_tri_count()));
+		} else {
+			WARN_PRINT(vformat("NaniteInstance3D: baked in memory but couldn't save '%s' (error %d).", path, err));
+		}
+	}
+	set_nanite_mesh(nm);
 }
 
 void NaniteInstance3D::set_pixel_error(float p_error) {
@@ -368,6 +418,9 @@ void NaniteInstance3D::_upload_selection(const Vector<int32_t> &p_selection) {
 void NaniteInstance3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_nanite_mesh", "mesh"), &NaniteInstance3D::set_nanite_mesh);
 	ClassDB::bind_method(D_METHOD("get_nanite_mesh"), &NaniteInstance3D::get_nanite_mesh);
+	ClassDB::bind_method(D_METHOD("set_source_mesh", "mesh"), &NaniteInstance3D::set_source_mesh);
+	ClassDB::bind_method(D_METHOD("get_source_mesh"), &NaniteInstance3D::get_source_mesh);
+	ClassDB::bind_method(D_METHOD("rebake_from_source", "save_resource"), &NaniteInstance3D::rebake_from_source, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("set_pixel_error", "pixels"), &NaniteInstance3D::set_pixel_error);
 	ClassDB::bind_method(D_METHOD("get_pixel_error"), &NaniteInstance3D::get_pixel_error);
 	ClassDB::bind_method(D_METHOD("set_base_color", "color"), &NaniteInstance3D::set_base_color);
@@ -382,7 +435,10 @@ void NaniteInstance3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_visible_triangles"), &NaniteInstance3D::get_visible_triangles);
 	ClassDB::bind_method(D_METHOD("get_select_ms"), &NaniteInstance3D::get_select_ms);
 
+	// NOTE: nanite_mesh must be declared (and thus serialized) BEFORE
+	// source_mesh so scene loading doesn't trigger a redundant rebake.
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "nanite_mesh", PROPERTY_HINT_RESOURCE_TYPE, "NaniteMesh"), "set_nanite_mesh", "get_nanite_mesh");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "source_mesh", PROPERTY_HINT_RESOURCE_TYPE, "Mesh"), "set_source_mesh", "get_source_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "pixel_error", PROPERTY_HINT_RANGE, "0.05,16.0,0.05,or_greater"), "set_pixel_error", "get_pixel_error");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "base_color"), "set_base_color", "get_base_color");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "debug_mode", PROPERTY_HINT_ENUM, "Shaded,LOD Levels,Clusters"), "set_debug_mode", "get_debug_mode");
