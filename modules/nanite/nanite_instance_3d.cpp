@@ -35,10 +35,10 @@ uniform float roughness_val : hint_range(0.0, 1.0) = 0.85;
 uniform float metallic_val : hint_range(0.0, 1.0) = 0.0;
 uniform int debug_mode = 0; // 0 shaded, 1 LOD colors, 2 cluster colors
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
-uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable, hint_normal;
-uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
-uniform sampler2D ao_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_normal;
+uniform sampler2D roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D ao_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform bool use_normal_map = false;
 uniform float uv_scale = 0.25; // texture tiles per world meter
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
